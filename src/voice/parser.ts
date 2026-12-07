@@ -4,7 +4,7 @@ export const COL_WORDS=['Ana','Bola','Casa','Dado','Elefante','Faca','Gato','Hot
 export type Command=
  |{type:'move';from:Ref;to:Ref;weak?:boolean}|{type:'ask-col';col:number}|{type:'ask-card';ref:Ref}
  |{type:'start';n:number|null}|{type:'suits';n:number}
- |{type:'deal'|'undo'|'redo'|'restart'|'pause'|'resume'|'repeat'|'read'|'moves'|'yes'|'no'|'menu'|'unknown'};
+ |{type:'deal'|'config'|'undo'|'redo'|'restart'|'pause'|'resume'|'repeat'|'read'|'moves'|'yes'|'no'|'menu'|'unknown'};
 const NUM:Record<string,number>={um:1,uma:1,dois:2,duas:2,tres:3,quatro:4,cinco:5,seis:6,sete:7,oito:8,nove:9,dez:10,onze:11,doze:12,treze:13,catorze:14,quatorze:14,quinze:15,dezesseis:16,dezessete:17,dezoito:18,dezenove:19,vinte:20};
 const LET:Record<string,string>={be:'b',ce:'c',se:'c',de:'d',efe:'f',efi:'f',ef:'f',ele:'f',ge:'g',je:'g',aga:'h',jota:'j',ei:'a',ana:'a',bola:'b',casa:'c',dado:'d',elefante:'e',faca:'f',gato:'g',hotel:'h',igreja:'i',janela:'j'};
 const WEAK=['e','ele','ef','efi'];
@@ -13,9 +13,24 @@ export function normalize(t:string){
   s=s.replace(/\b[a-z]+\b/g,w=>NUM[w]!==undefined?String(NUM[w]):w);
   return s.replace(/\s+/g,' ').trim();
 }
-export function findRefs(s:string):(Ref&{weak:boolean})[]{
-  const re=/\b([a-j]|be|ce|se|de|efe|efi|ef|ele|ge|je|aga|jota|ei|ana|bola|casa|dado|elefante|faca|gato|hotel|igreja|janela)\s*(\d{1,2})\b/g,out:(Ref&{weak:boolean})[]=[];let m;
-  while((m=re.exec(s))){const l=LET[m[1]]??m[1];out.push({col:COLS.indexOf(l.toUpperCase()),pos:parseInt(m[2]),weak:WEAK.includes(m[1])})}
+const lev=(a:string,b:string)=>{const d:number[][]=Array.from({length:a.length+1},(_,i)=>[i,...Array(b.length).fill(0)]);for(let j=1;j<=b.length;j++)d[0][j]=j;for(let i=1;i<=a.length;i++)for(let j=1;j<=b.length;j++)d[i][j]=Math.min(d[i-1][j]+1,d[i][j-1]+1,d[i-1][j-1]+(a[i-1]===b[j-1]?0:1));return d[a.length][b.length]};
+const clean=(w:string)=>w.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z]/g,'');
+/** Resolve uma palavra falada para coluna: letra, nome (padrão ou personalizado), plural e pequenas diferenças de pronúncia. */
+function resolveWord(w:string,names:string[]):{col:number;weak:boolean}|null{
+  if(/^[a-j]$/.test(w))return{col:COLS.indexOf(w.toUpperCase()),weak:w==='e'};
+  if(LET[w]!==undefined)return{col:COLS.indexOf(LET[w].toUpperCase()),weak:WEAK.includes(w)};
+  const base=w.length>3&&w.endsWith('s')?w.slice(0,-1):w;
+  let best=-1,bd=9,tie=false;
+  for(let c=0;c<10;c++)for(const raw of[names[c],COL_WORDS[c]]){
+    const n=clean(raw||'');if(!n)continue;
+    const lim=n.length>=7?2:n.length>=4?1:0;
+    for(const x of[w,base]){const d=lev(x,n);if(d<=lim){if(d<bd){bd=d;best=c;tie=false}else if(d===bd&&best!==c)tie=true}}
+  }
+  return best>=0&&!tie?{col:best,weak:false}:null;
+}
+export function findRefs(s:string,names:string[]=COL_WORDS):(Ref&{weak:boolean})[]{
+  const re=/\b([a-z]+)\s*(\d{1,2})\b/g,out:(Ref&{weak:boolean})[]=[];let m;
+  while((m=re.exec(s))){const r=resolveWord(m[1],names);if(r)out.push({col:r.col,pos:parseInt(m[2]),weak:r.weak})}
   return out;
 }
 export function findSuits(s:string):number|null{
@@ -24,13 +39,14 @@ export function findSuits(s:string):number|null{
   return null;
 }
 const strip=(r:Ref):Ref=>({col:r.col,pos:r.pos});
-export function parseCommand(text:string):Command{
+export function parseCommand(text:string,names:string[]=COL_WORDS):Command{
   const s=normalize(text),has=(...w:string[])=>w.some(x=>s.includes(x));
-  const refs=findRefs(s);
+  const refs=findRefs(s,names);
   if(has('distribu','comprar','nova distribuicao'))return{type:'deal'};
   if(has('desfaz'))return{type:'undo'};
   if(has('refaz'))return{type:'redo'};
   if(has('recomec','reinic'))return{type:'restart'};
+  if(has('configur'))return{type:'config'};
   if(has('menu','voltar'))return{type:'menu'};
   if(has('iniciar','nova partida','novo jogo','comecar','jogar'))return{type:'start',n:findSuits(s)};
   if(has('pausa'))return{type:'pause'};

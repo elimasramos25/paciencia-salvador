@@ -11,3 +11,4 @@ button.alt{background:#1d6b52;color:#fff}.bar{display:flex;flex-wrap:wrap;gap:4p
 .msg{padding:3px 8px;min-height:1.6em;background:#0006}
 
 .col>b i{font-style:normal;font-weight:700;font-size:.95em}
+.cfg{margin:4px}.cfg input{font:inherit;padding:6px;border-radius:8px;border:0;width:60%}.rec{display:inline-block;text-align:left;margin:0}
